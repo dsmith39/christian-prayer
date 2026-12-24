@@ -30,11 +30,11 @@ Redeploying code (not infrastructure) is scripted in `deploy/aws/` — see `depl
 
 ## Local Development
 
-1. Backend: `cd backend && npm install`, copy `.env.example` to `.env`, set `DYNAMODB_TABLE_NAME` + `AWS_REGION` to a table you have credentials for (the live `faithrequest-users` table works fine for local testing against real data — be careful not to leave test users in it), then `npm run dev`.
+1. Backend: `cd backend && npm install`, copy `.env.example` to `.env`, set `DYNAMODB_TABLE_NAME` + `AWS_REGION` to a local DynamoDB emulator or a separate dev table, then `npm run dev`. Never point local development at the live `faithrequest-users` table: it holds real users' prayers (Dillon decided 2026-12-24, `ops/decisions.md`).
 2. Frontend: from the repo root, `npm install` then `npm run dev:frontend`, open `http://localhost:5500/index.html`.
 3. Full README is at [README.md](README.md).
 
-**Agents must not use the live table.** The note above is for Dillon. The staff agents below never touch production or real users' prayers; they test against a local DynamoDB emulator with made up data.
+**Nobody uses the live table for development, Dillon included.** The staff agents below never touch production or real users' prayers; they test against a local DynamoDB emulator with made up data.
 
 ## Staff Agents
 
@@ -56,5 +56,9 @@ This was the project's first live AWS deployment — nothing was previously runn
 - `deploy/aws/prepare.js`, `deploy.ps1`, and `aws.env.example` updated for the Lambda/S3 workflow.
 - Deployed live: DynamoDB table `faithrequest-users`, Lambda `faithrequest-api`, API Gateway `1deeiiw8j0` with custom domain `api.faithrequest.com`, S3 bucket `faithrequest-web-471112617315`, CloudFront distribution `E2X988CMP2JGZB`, ACM cert (us-east-1) for `faithrequest.com`/`www`/`api`, Route 53 records for all three hostnames.
 - Verified end-to-end against the live domain: health check, register, login, create list, add prayer, mark answered, delete account all passed through `https://api.faithrequest.com` and `https://faithrequest.com`.
+
+### 2026-12-24: backups on, error logging fixed
+- `faithrequest-users`: point in time recovery turned on (35 day window) and deletion protection turned on, at Dillon's yes. The table had neither before.
+- Lambda `faithrequest-api`: the error handler no longer logs raw errors or returns their messages, so request bodies (prayer text) stay out of CloudWatch and AWS error text stays out of the browser (X028 part 1, PR #5).
 
 **How to apply:** Any future infra change to this stack should update this section with what changed and why, plus update the resource names above if they change. If re-provisioning from scratch, the one-time setup order was: ACM cert (DNS-validate via Route 53) → DynamoDB table → Secrets Manager secret → IAM role → Lambda function → API Gateway HTTP API + custom domain + Route 53 record → S3 bucket + CloudFront distribution (OAC + bucket policy) → Route 53 apex/www records → sync frontend → smoke test.
