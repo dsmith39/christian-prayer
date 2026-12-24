@@ -109,9 +109,31 @@ app.use((_req, res) => {
 });
 
 // Global error handler — Express calls this when next(error) is invoked.
-app.use((err, _req, res, _next) => {
-  console.error(err);
-  res.status(500).json({ message: err.message || "Internal server error" });
+// Privacy: never log the error object or echo err.message. body-parser errors
+// carry the raw request body (prayer text included), and AWS errors name the
+// account, role, and table.
+const clientErrorMessages = {
+  400: "Invalid request.",
+  413: "Request is too large.",
+  415: "Unsupported request format.",
+};
+
+app.use((err, req, res, _next) => {
+  const isClientError = err.status >= 400 && err.status < 500;
+  const status = isClientError ? err.status : 500;
+
+  console.error("Request failed", {
+    name: err.name,
+    type: err.type,
+    status,
+    method: req.method,
+    path: req.path,
+  });
+
+  const message = isClientError
+    ? clientErrorMessages[status] || "Request could not be processed."
+    : "Internal server error";
+  res.status(status).json({ message });
 });
 
 module.exports = app;
