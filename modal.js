@@ -13,6 +13,8 @@
  * (session.js) for escapeHtml — load both before this file.
  */
 const Modal = (function () {
+  const CONFIRM_DELAY_MS = 500;
+
   /**
    * Builds and mounts a fresh <dialog class="modal"> with a header
    * (title + close button) and an empty body/actions area ready to fill.
@@ -58,7 +60,8 @@ const Modal = (function () {
    * Shows a Confirm/Cancel dialog and resolves true/false with the user's choice.
    *
    * Focus starts on the confirm button unless focusCancel is set, for actions
-   * where a stray Enter must not confirm.
+   * where a stray Enter must not confirm. Those dialogs also ignore Confirm for
+   * CONFIRM_DELAY_MS, so the second tap of a double tap can't land on it.
    *
    * @param {{ title: string, body: string, confirmText?: string, cancelText?: string, danger?: boolean, focusCancel?: boolean }} opts
    * @returns {Promise<boolean>}
@@ -97,7 +100,11 @@ const Modal = (function () {
       }
 
       cancelBtn.addEventListener("click", () => finish(false));
-      confirmBtn.addEventListener("click", () => finish(true));
+      let openedAt = 0;
+      confirmBtn.addEventListener("click", () => {
+        if (focusCancel && performance.now() - openedAt < CONFIRM_DELAY_MS) return;
+        finish(true);
+      });
       dialog.querySelector(".modal-close").addEventListener("click", () => finish(false));
       dialog.addEventListener("cancel", (event) => {
         event.preventDefault();
@@ -105,6 +112,7 @@ const Modal = (function () {
       });
 
       dialog.showModal();
+      openedAt = performance.now();
       (focusCancel ? cancelBtn : confirmBtn).focus();
     });
   }

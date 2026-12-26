@@ -42,3 +42,7 @@ Alert times are stored in the database (`nextAlertAt` timestamp, `alertTime` HH:
 ## Amendment, 2026-12-26
 
 System notifications carry no prayer text: no title, list name, or notes. The operating system shows them on the lock screen and keeps them in the notification center, where anyone near the device can read them. The body is always "You have a prayer reminder". The in app toast still names the prayer and list, since it shows only inside the signed in page.
+
+## Amendment, 2026-12-26: the next reminder time is not saved
+
+The Decision, the "Persistent reminders" point, and the `PATCH` line under Consequences describe something that was never built. The database keeps only `alertEnabled` and `alertTime`. The API has no `nextAlertAt` field and `processAlerts()` sends no request. The frontend works out `nextAlertAt` from `alertTime` each time it loads account data, and moves it to the next day in memory after a reminder fires. So reminders still repeat daily, but one that comes due while the page is closed is skipped, and each open tab fires its own.

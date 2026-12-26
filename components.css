@@ -465,6 +465,7 @@ dialog.modal::backdrop {
 
 .modal-actions button.danger {
   background: var(--danger);
+  color: var(--on-danger);
 }
 
 .modal-actions button.danger:hover {
