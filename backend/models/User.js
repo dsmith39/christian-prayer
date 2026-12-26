@@ -144,21 +144,35 @@ async function findById(userId) {
  * Persists prayerLists (and bumps updatedAt) for an existing user. Mirrors
  * the previous `user.save()` call after mutating prayerLists in place.
  *
+ * The condition matters: UpdateItem creates a missing item, so without it a
+ * save landing during account deletion would bring the profile back.
+ *
  * @param {string} userId
  * @param {{ prayerLists: object[] }} updates
+ * @throws {Error} with status 404 if the user no longer exists.
  */
 async function updateUser(userId, { prayerLists }) {
-  await ddb.send(
-    new UpdateCommand({
-      TableName: TABLE_NAME,
-      Key: userKey(userId),
-      UpdateExpression: "SET prayerLists = :prayerLists, updatedAt = :updatedAt",
-      ExpressionAttributeValues: {
-        ":prayerLists": prayerLists,
-        ":updatedAt": new Date().toISOString(),
-      },
-    })
-  );
+  try {
+    await ddb.send(
+      new UpdateCommand({
+        TableName: TABLE_NAME,
+        Key: userKey(userId),
+        UpdateExpression: "SET prayerLists = :prayerLists, updatedAt = :updatedAt",
+        ConditionExpression: "attribute_exists(pk)",
+        ExpressionAttributeValues: {
+          ":prayerLists": prayerLists,
+          ":updatedAt": new Date().toISOString(),
+        },
+      })
+    );
+  } catch (error) {
+    if (error.name === "ConditionalCheckFailedException") {
+      const missing = new Error("User not found");
+      missing.status = 404;
+      throw missing;
+    }
+    throw error;
+  }
 }
 
 /**

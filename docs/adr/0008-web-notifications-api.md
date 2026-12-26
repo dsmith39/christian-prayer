@@ -38,3 +38,7 @@ Alert times are stored in the database (`nextAlertAt` timestamp, `alertTime` HH:
 - `updateNotificationButton()`, `requestNotificationPermission()`, `triggerPrayerAlert()`, and `processAlerts()` in `app.js` implement the notification system.
 - After an alert fires, `nextAlertAt` is updated to the next day via a `PATCH` API call so the reminder recurs daily.
 - The Enable Notifications button is hidden if the browser does not support the Notifications API.
+
+## Amendment, 2026-12-26
+
+System notifications carry no prayer text: no title, list name, or notes. The operating system shows them on the lock screen and keeps them in the notification center, where anyone near the device can read them. The body is always "You have a prayer reminder". The in app toast still names the prayer and list, since it shows only inside the signed in page.
