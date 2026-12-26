@@ -1128,7 +1128,8 @@ async function requestNotificationPermission() {
 
 /**
  * Fires an in-app toast AND a browser notification (if permission granted)
- * for a prayer request whose alert time has passed.
+ * for a prayer request whose alert time has passed. Only the toast names the
+ * prayer: the notification shows on the lock screen (ADR-0008).
  *
  * @param {object} prayer - A prayer object from state.prayers.
  */
@@ -1141,7 +1142,7 @@ function triggerPrayerAlert(prayer) {
 
   if ("Notification" in window && Notification.permission === "granted") {
     new Notification("FaithRequest Reminder", {
-      body: `${prayer.title} from ${listName}`,
+      body: "You have a prayer reminder",
       tag: `prayer-${prayer.id}`,
     });
   }
