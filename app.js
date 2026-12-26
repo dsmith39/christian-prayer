@@ -121,10 +121,24 @@ function loadState() {
 }
 
 /**
+ * True while the stored session is still the one this tab signed in with. It
+ * stops being true when the session ends here, or another tab logs out, deletes
+ * the account, or signs in.
+ */
+function sessionIsCurrent() {
+  return Boolean(state.auth.token) && Session.readStoredState().auth.token === state.auth.token;
+}
+
+/**
  * Writes the minimal session fields to localStorage.
  * Called after every mutation that changes selectedListId or auth.
+ * A tab holding an ended session writes nothing, so it can't bring it back.
  */
 function saveState() {
+  if (!sessionIsCurrent()) {
+    return;
+  }
+
   Session.saveSession({
     selectedListId: state.selectedListId,
     token: state.auth.token,
@@ -302,10 +316,12 @@ function showToast(message, options = {}) {
 
 /**
  * Thin wrapper around Session.apiRequest that supplies the current auth
- * token and clears the session (redirecting to login) on a 401 response.
+ * token and clears the session (redirecting to login) on a 401 response, or
+ * on a 404 that says the account no longer exists.
  *
  * @param {string} path                  - API path relative to the API base URL.
- * @param {{ method?, body? }} options
+ * @param {{ method?, body?, deletingAccount? }} options
+ *   deletingAccount - leaves "User not found" to the caller.
  * @returns {Promise<object>}            - Parsed JSON response body.
  * @throws {Error}                       - On network failure or non-2xx status.
  */
@@ -323,7 +339,14 @@ async function apiRequest(path, options = {}) {
       },
     });
   } catch (error) {
-    if (unauthorized) {
+    const accountGone =
+      !options.deletingAccount && error.status === 404 && error.message === "User not found";
+    if (accountGone) {
+      clearSession();
+      Session.removeStoredSession();
+      redirectToLogin();
+    }
+    if (unauthorized || accountGone) {
       throw new Error("Your session expired. Please log in again.");
     }
     throw error;
@@ -897,10 +920,14 @@ async function deleteAccount() {
   dom.deleteAccountBtn.disabled = true;
 
   try {
-    await apiRequest("/users/me", { method: "DELETE" });
+    await apiRequest("/users/me", { method: "DELETE", deletingAccount: true });
   } catch (error) {
     if (!(error.status === 404 && error.message === "User not found")) {
       dom.deleteAccountBtn.disabled = false;
+      // Disabling the button dropped keyboard focus to the page body.
+      if (document.activeElement === document.body) {
+        dom.deleteAccountBtn.focus();
+      }
       showToast("We couldn't confirm your account was deleted. Please try again.");
       return;
     }
@@ -910,6 +937,23 @@ async function deleteAccount() {
   Session.removeStoredSession();
   sessionStorage.setItem("faithrequest-account-deleted", "1");
   window.location.href = "index.html";
+}
+
+/**
+ * Another tab changed the stored session. Leave without writing to storage,
+ * which belongs to that tab now. login.html shows the form when signed out and
+ * goes to the dashboard when someone has signed in.
+ *
+ * @param {StorageEvent} event - key is null when all of storage was cleared.
+ */
+function handleStorageChange(event) {
+  if (event.key !== null && event.key !== Session.STORAGE_KEY) {
+    return;
+  }
+
+  if (!sessionIsCurrent()) {
+    redirectToLogin();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1187,6 +1231,7 @@ async function init() {
     return;
   }
 
+  window.addEventListener("storage", handleStorageChange);
   dom.listForm.addEventListener("submit", createList);
   dom.prayerForm.addEventListener("submit", createPrayer);
   dom.enableNotificationsBtn.addEventListener("click", requestNotificationPermission);
