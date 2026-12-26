@@ -44,6 +44,12 @@ p {
   font-size: 0.8rem;
 }
 
+/* A long unbroken word or pasted link wraps instead of widening the page. */
+.toast-message,
+.modal-body {
+  overflow-wrap: anywhere;
+}
+
 /* ---------------------------------------------------------------------- */
 /* Skip link                                                              */
 /* ---------------------------------------------------------------------- */
