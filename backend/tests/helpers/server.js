@@ -27,10 +27,12 @@ const replaceModule = (request, exports) => {
 };
 
 /**
- * @param {{ rateLimits?: boolean }} options - limits are off unless a test asks,
- *   because most files need more than 20 auth calls.
+ * @param {{ rateLimits?: boolean, clientOrigin?: string }} options - limits are
+ *   off unless a test asks, because most files need more than 20 auth calls.
+ *   clientOrigin sets the CORS allow list, which the app reads once at load.
  */
-async function startServer({ rateLimits = false } = {}) {
+async function startServer({ rateLimits = false, clientOrigin } = {}) {
+  if (clientOrigin) process.env.CLIENT_ORIGIN = clientOrigin;
   const fake = createFake();
   replaceModule("../../config/dynamo", { ddb: fake.ddb, TABLE_NAME: "test-table" });
   if (!rateLimits) {
@@ -57,7 +59,8 @@ async function startServer({ rateLimits = false } = {}) {
       body: raw ?? (body && JSON.stringify(body)),
     });
     const text = await response.text();
-    return { status: response.status, text, body: JSON.parse(text) };
+    // A CORS preflight answers with no body.
+    return { status: response.status, headers: response.headers, text, body: text ? JSON.parse(text) : null };
   }
 
   let people = 0;

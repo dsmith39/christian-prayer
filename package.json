@@ -4,7 +4,7 @@
   "description": "FaithRequest — organize prayer requests into lists, track answered prayers, and set daily reminders. Hosted at faithrequest.com.",
   "main": "app.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test tests/session.test.js tests/dashboard.test.js",
     "serve": "http-server . -p 5500 -c-1 -o /index.html",
     "dev:frontend": "npm run serve",
     "aws:prepare": "node deploy/aws/prepare.js",
