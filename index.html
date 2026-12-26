@@ -28,6 +28,7 @@
     <button id="themeToggleBtn" class="theme-toggle icon-button" type="button" aria-label="Toggle dark mode"></button>
 
     <main class="main-wrap" id="main">
+      <p id="accountDeletedNotice" class="status" role="status" hidden></p>
       <section class="card hero">
         <p class="eyebrow">FaithRequest</p>
         <h1>Organize prayer requests and stay faithful with reminders</h1>
@@ -59,5 +60,14 @@
 
     <script src="icons.js"></script>
     <script src="theme.js"></script>
+    <script>
+      (function () {
+        if (!sessionStorage.getItem("faithrequest-account-deleted")) return;
+        sessionStorage.removeItem("faithrequest-account-deleted");
+        var notice = document.getElementById("accountDeletedNotice");
+        notice.hidden = false;
+        notice.textContent = "Your account's been deleted. You're welcome back anytime.";
+      })();
+    </script>
   </body>
 </html>

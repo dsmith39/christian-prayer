@@ -57,7 +57,10 @@ const Modal = (function () {
   /**
    * Shows a Confirm/Cancel dialog and resolves true/false with the user's choice.
    *
-   * @param {{ title: string, body: string, confirmText?: string, cancelText?: string, danger?: boolean }} opts
+   * Focus starts on the confirm button unless focusCancel is set, for actions
+   * where a stray Enter must not confirm.
+   *
+   * @param {{ title: string, body: string, confirmText?: string, cancelText?: string, danger?: boolean, focusCancel?: boolean }} opts
    * @returns {Promise<boolean>}
    */
   function confirmModal(opts) {
@@ -67,6 +70,7 @@ const Modal = (function () {
       confirmText = "Confirm",
       cancelText = "Cancel",
       danger = false,
+      focusCancel = false,
     } = opts;
 
     return new Promise((resolve) => {
@@ -101,7 +105,7 @@ const Modal = (function () {
       });
 
       dialog.showModal();
-      confirmBtn.focus();
+      (focusCancel ? cancelBtn : confirmBtn).focus();
     });
   }
 

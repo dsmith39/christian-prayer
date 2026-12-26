@@ -67,6 +67,11 @@ const Session = (function () {
     saveSession({ selectedListId: existing.selectedListId, token: null, user: null });
   }
 
+  /** Removes everything stored for the session, selectedListId included. */
+  function removeStoredSession() {
+    localStorage.removeItem(STORAGE_KEY);
+  }
+
   /**
    * Escapes HTML special characters to prevent XSS when inserting
    * user-supplied text via innerHTML.
@@ -122,7 +127,9 @@ const Session = (function () {
       if (response.status === 401 && typeof onUnauthorized === "function") {
         onUnauthorized();
       }
-      throw new Error(payload.message || `Request failed with status ${response.status}`);
+      const error = new Error(payload.message || `Request failed with status ${response.status}`);
+      error.status = response.status;
+      throw error;
     }
 
     return payload;
@@ -134,6 +141,7 @@ const Session = (function () {
     readStoredState,
     saveSession,
     clearStoredSession,
+    removeStoredSession,
     escapeHtml,
     apiRequest,
   };

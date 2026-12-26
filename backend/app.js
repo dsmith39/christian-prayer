@@ -114,6 +114,7 @@ app.use((_req, res) => {
 // account, role, and table.
 const clientErrorMessages = {
   400: "Invalid request.",
+  404: "User not found",
   413: "Request is too large.",
   415: "Unsupported request format.",
 };

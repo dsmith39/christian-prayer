@@ -100,6 +100,7 @@ const dom = {
   accountEmailText: document.getElementById("accountEmailText"),
   authStatus: document.getElementById("authStatus"),
   logoutBtn: document.getElementById("logoutBtn"),
+  deleteAccountBtn: document.getElementById("deleteAccountBtn"),
   quickAddFab: document.getElementById("quickAddFab"),
 };
 
@@ -873,6 +874,44 @@ function logout() {
   redirectToLogin();
 }
 
+/**
+ * Deletes the account after a confirmation. The stored session is removed and
+ * the success line is queued for the home page only once the server confirms.
+ * A "User not found" 404 means the account is already gone. Any other 404
+ * (a wrong API address, say) is a failure.
+ */
+async function deleteAccount() {
+  const confirmed = await Modal.confirmModal({
+    title: "Delete your account?",
+    body: "This deletes your account, including your name, email, sign in details, and all your lists, prayers, and notes, answered ones too. It can't be undone, so if there's anything you want to keep, copy it somewhere first. Backup copies can last up to 35 days before they're gone too.",
+    cancelText: "Keep my account",
+    confirmText: "Delete my account",
+    danger: true,
+    focusCancel: true,
+  });
+
+  if (!confirmed) {
+    return;
+  }
+
+  dom.deleteAccountBtn.disabled = true;
+
+  try {
+    await apiRequest("/users/me", { method: "DELETE" });
+  } catch (error) {
+    if (!(error.status === 404 && error.message === "User not found")) {
+      dom.deleteAccountBtn.disabled = false;
+      showToast("We couldn't confirm your account was deleted. Please try again.");
+      return;
+    }
+  }
+
+  clearSession();
+  Session.removeStoredSession();
+  sessionStorage.setItem("faithrequest-account-deleted", "1");
+  window.location.href = "index.html";
+}
+
 // ---------------------------------------------------------------------------
 // Form submit handlers
 // ---------------------------------------------------------------------------
@@ -1152,6 +1191,7 @@ async function init() {
   dom.enableNotificationsBtn.addEventListener("click", requestNotificationPermission);
   dom.prayerGrid.addEventListener("click", handlePrayerGridClick);
   dom.logoutBtn.addEventListener("click", logout);
+  dom.deleteAccountBtn.addEventListener("click", deleteAccount);
 
   dom.quickAddFab.innerHTML = Icons.icon("plus", { size: 20, label: "Add prayer request" });
   dom.quickAddFab.addEventListener("click", () => {
