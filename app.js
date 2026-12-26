@@ -1192,7 +1192,7 @@ async function init() {
   dom.enableNotificationsBtn.addEventListener("click", requestNotificationPermission);
   dom.prayerGrid.addEventListener("click", handlePrayerGridClick);
   dom.logoutBtn.addEventListener("click", logout);
-  dom.deleteAccountBtn.addEventListener("click", deleteAccount);
+  dom.deleteAccountBtn?.addEventListener("click", deleteAccount);
 
   dom.quickAddFab.innerHTML = Icons.icon("plus", { size: 20, label: "Add prayer request" });
   dom.quickAddFab.addEventListener("click", () => {
