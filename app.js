@@ -1059,6 +1059,24 @@ async function createPrayer(event) {
 }
 
 /**
+ * Redrawing the grid drops keyboard focus to the page body. Puts it back on the
+ * same card's answered button, and scrolls to it only for keyboard users.
+ *
+ * @param {string}  prayerId
+ * @param {boolean} fromKeyboard
+ */
+function restoreToggleFocus(prayerId, fromKeyboard) {
+  if (document.activeElement !== document.body) {
+    return;
+  }
+
+  const button = dom.prayerGrid.querySelector(
+    `button[data-action="toggle"][data-id="${CSS.escape(prayerId)}"]`
+  );
+  button?.focus({ preventScroll: !fromKeyboard });
+}
+
+/**
  * Event delegation handler for buttons inside the prayer grid.
  * Reads data-action ("toggle" | "delete") and data-id from the clicked button.
  *
@@ -1118,6 +1136,11 @@ async function handlePrayerGridClick(event) {
     }
 
     render();
+
+    if (action === "toggle") {
+      // A click made with the keyboard reports no click count.
+      restoreToggleFocus(prayer.id, event.detail === 0);
+    }
   } catch (error) {
     showToast(error.message || "Could not update prayer request.");
   }
