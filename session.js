@@ -126,7 +126,7 @@ const Session = (function () {
         body: body === null || body === undefined ? undefined : JSON.stringify(body),
       });
     } catch (_error) {
-      throw new Error("Cannot reach backend. Check your API base URL configuration.");
+      throw new Error("Can't connect right now. Please try again.");
     }
 
     const payload = await response.json().catch(() => ({}));
