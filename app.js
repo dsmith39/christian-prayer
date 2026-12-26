@@ -406,7 +406,6 @@ function applyUserData(user) {
         alertTime,
         nextAlertAt:
           alertEnabled && !answered && alertTime ? computeNextAlertAt(alertTime) : null,
-        createdAt: new Date(prayer.createdAt || Date.now()).getTime(),
       });
     });
   });
@@ -783,7 +782,8 @@ function renderPrayerPanelHeader() {
 /**
  * Rebuilds the prayer grid for the selected list.
  *
- * Sort order: active prayers (newest first) → answered prayers.
+ * Sort order: active prayers (newest first) → answered prayers. Prayers are
+ * saved in the order they were added and carry no date, so newest is last saved.
  * Each card renders the title, notes, priority tag, alert info, and
  * action buttons (Mark Answered/Active + Delete) via data attributes.
  * All user-supplied text is passed through Session.escapeHtml() before injection.
@@ -808,13 +808,10 @@ function renderPrayers() {
     return;
   }
 
-  prayers
-    .sort((a, b) => {
-      if (a.answered !== b.answered) {
-        return a.answered ? 1 : -1;
-      }
-      return b.createdAt - a.createdAt;
-    })
+  const active = prayers.filter((item) => !item.answered).reverse();
+  const answered = prayers.filter((item) => item.answered);
+
+  [...active, ...answered]
     .forEach((item, index) => {
       const card = document.createElement("article");
       card.className = "prayer-card";
