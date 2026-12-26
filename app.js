@@ -1185,10 +1185,16 @@ function triggerPrayerAlert(prayer) {
   showToast(message);
 
   if ("Notification" in window && Notification.permission === "granted") {
-    new Notification("FaithRequest Reminder", {
-      body: "You have a prayer reminder",
-      tag: `prayer-${prayer.id}`,
-    });
+    // Most phone browsers throw here, because they want a service worker. The
+    // toast has already shown, and a throw would stop the loop in processAlerts.
+    try {
+      new Notification("FaithRequest Reminder", {
+        body: "You have a prayer reminder",
+        tag: `prayer-${prayer.id}`,
+      });
+    } catch {
+      // No system notification on this browser.
+    }
   }
 }
 
