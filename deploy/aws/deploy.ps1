@@ -111,6 +111,38 @@ function Assert-CommandAvailable {
     }
 }
 
+# The zip takes whatever sits in backend/, so only committed files may be in it.
+# node_modules is left out of the check because npm ci rebuilds it. Prints paths only, never contents.
+function Assert-CleanBackend {
+    $exclude = ":(exclude)backend/node_modules"
+
+    $untracked = @(& git -c core.quotepath=off ls-files --others -- backend $exclude)
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not check backend/ for stray files. Deploy from a git checkout."
+    }
+
+    $tracked = @(& git -c core.quotepath=off ls-files -- backend $exclude)
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not check backend/ for .env files. Deploy from a git checkout."
+    }
+
+    $envFiles = @($tracked | Where-Object {
+            $name = Split-Path -Leaf $_
+            $name -like "*.env*" -and $name -ne ".env.example"
+        })
+
+    $blocked = @($untracked) + $envFiles
+    if ($blocked.Count -gt 0) {
+        $list = ($blocked | ForEach-Object { "  $_" }) -join "`n"
+        throw "Refusing to package backend/. These files are untracked or are .env files:`n$list`nMove them out, or deploy from a clean worktree."
+    }
+
+    $changed = @(& git -c core.quotepath=off status --porcelain --untracked-files=no -- backend)
+    if ($changed.Count -gt 0) {
+        Write-Host "Warning: backend/ has uncommitted changes that will go into the zip:`n$($changed -join "`n")" -ForegroundColor Yellow
+    }
+}
+
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Set-Location $repoRoot
 
@@ -131,6 +163,11 @@ Assert-CommandAvailable -Name "node"
 Assert-CommandAvailable -Name "npm"
 Assert-CommandAvailable -Name "aws"
 
+if (-not $SkipBackend) {
+    Write-Step "Checking what would go into the backend zip"
+    Assert-CleanBackend
+}
+
 if (-not $SkipPrepare) {
     Write-Step "Generating deploy artifacts from $EnvFile"
     Invoke-CheckedCommand -FilePath "node" -Arguments @("deploy/aws/prepare.js", "--env-file", $EnvFile) -Description "AWS prepare"
@@ -145,13 +182,27 @@ if (-not $SkipBackend) {
     Invoke-CheckedCommand -FilePath "npm" -Arguments @("--prefix", "backend", "ci", "--omit=dev") -Description "npm ci"
 
     Write-Step "Packaging backend for Lambda"
-    if (-not $DryRun) {
-        if (Test-Path $zipPath) {
-            Remove-Item $zipPath -Force
+    # deploy/aws/out/ is ignored by git, so a clean checkout doesn't have it.
+    $null = New-Item -ItemType Directory -Force (Split-Path -Parent $zipPath)
+
+    # A dry run builds a throwaway zip to prove this step works, then removes it.
+    $packagePath = $zipPath
+    if ($DryRun) {
+        $packagePath = Join-Path (Split-Path -Parent $zipPath) "faithrequest-api.dryrun.zip"
+    }
+
+    if (Test-Path $packagePath) {
+        Remove-Item $packagePath -Force
+    }
+    Compress-Archive -Path (Join-Path $backendPath "*") -DestinationPath $packagePath -Force
+
+    if ($DryRun) {
+        $size = [math]::Round((Get-Item $packagePath).Length / 1MB, 2)
+        Remove-Item $packagePath -Force
+        Write-Host "Zip check passed ($size MB), then removed. Nothing was sent." -ForegroundColor DarkGray
+        if (-not (Test-Path (Join-Path $backendPath "node_modules"))) {
+            Write-Host "backend/node_modules is not installed here, so that size leaves out dependencies. A real run installs them first." -ForegroundColor Yellow
         }
-        Compress-Archive -Path (Join-Path $backendPath "*") -DestinationPath $zipPath -Force
-    } else {
-        Write-Host "Compress-Archive -Path $backendPath\* -DestinationPath $zipPath -Force" -ForegroundColor DarkGray
     }
 
     Write-Step "Updating Lambda function code"
