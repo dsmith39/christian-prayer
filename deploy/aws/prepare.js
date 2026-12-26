@@ -171,7 +171,10 @@ function buildNextSteps(config) {
   ];
 
   if (config.frontendS3Bucket) {
-    commands.push(`aws s3 sync deploy/aws/out/frontend s3://${config.frontendS3Bucket} --delete --region ${config.awsRegion}`);
+    const bucket = `s3://${config.frontendS3Bucket}`;
+    const options = `--cache-control no-cache --region ${config.awsRegion}`;
+    commands.push(`aws s3 cp deploy/aws/out/frontend ${bucket} --recursive ${options}`);
+    commands.push(`aws s3 sync deploy/aws/out/frontend ${bucket} --delete ${options}`);
   }
 
   if (config.cloudFrontDistributionId) {

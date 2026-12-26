@@ -25,6 +25,7 @@
   --accent-soft: #e7f3f2;
   --danger: #b42318;
   --danger-soft: #fdf0ec;
+  --on-danger: #ffffff;
   --ok: #19734d;
   --ok-soft: #eaf8f0;
   --radius: 16px;
@@ -50,6 +51,7 @@
     --accent-soft: rgba(45, 212, 191, 0.16);
     --danger: #f87171;
     --danger-soft: rgba(248, 113, 113, 0.16);
+    --on-danger: #121815;
     --ok: #4ade80;
     --ok-soft: rgba(74, 222, 128, 0.16);
     --shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
@@ -73,6 +75,7 @@
   --accent-soft: rgba(45, 212, 191, 0.16);
   --danger: #f87171;
   --danger-soft: rgba(248, 113, 113, 0.16);
+  --on-danger: #121815;
   --ok: #4ade80;
   --ok-soft: rgba(74, 222, 128, 0.16);
   --shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
