@@ -173,8 +173,12 @@ if (-not $SkipPrepare) {
     Invoke-CheckedCommand -FilePath "node" -Arguments @("deploy/aws/prepare.js", "--env-file", $EnvFile) -Description "AWS prepare"
 }
 
+# A dry run skips prepare.js, so a clean checkout has no bundle yet. A real run builds it first.
 if ((-not $SkipFrontend) -and (-not (Test-Path $frontendPath))) {
-    throw "Generated frontend bundle not found: $frontendPath"
+    if (-not $DryRun) {
+        throw "Generated frontend bundle not found: $frontendPath"
+    }
+    Write-Host "No frontend bundle here yet, so this dry run doesn't check it. A real run builds it with prepare.js (or run: npm run aws:prepare)." -ForegroundColor Yellow
 }
 
 if (-not $SkipBackend) {
@@ -194,7 +198,10 @@ if (-not $SkipBackend) {
     if (Test-Path $packagePath) {
         Remove-Item $packagePath -Force
     }
-    Compress-Archive -Path (Join-Path $backendPath "*") -DestinationPath $packagePath -Force
+    # Tests and local dev files stay out of the zip. Lambda starts at lambda.handler.
+    $devOnly = @("tests", "server.js", "requests.http", "README.md", ".env.example", ".gitignore")
+    $packageItems = @(Get-ChildItem -LiteralPath $backendPath | Where-Object { $devOnly -notcontains $_.Name })
+    Compress-Archive -LiteralPath $packageItems.FullName -DestinationPath $packagePath -Force
 
     if ($DryRun) {
         $size = [math]::Round((Get-Item $packagePath).Length / 1MB, 2)
