@@ -214,6 +214,18 @@
   animation: rise 0.35s ease both;
 }
 
+/* Text people typed. A long unbroken word wraps instead of widening the page. */
+#activeListTitle,
+#activeListDescription,
+.list-item strong,
+.list-item small,
+.prayer-card h4,
+.prayer-card p,
+.account-info p,
+.sync-status {
+  overflow-wrap: anywhere;
+}
+
 .prayer-card h4 {
   margin: 0;
   font-size: 1.03rem;

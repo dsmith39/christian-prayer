@@ -82,10 +82,17 @@ async function tryAutoRedirect() {
     const payload = await Session.apiRequest("/auth/me", { token: stored.auth.token });
     Session.saveSession({ token: stored.auth.token, user: payload.user || stored.auth.user });
     window.location.href = "dashboard.html";
-  } catch {
-    // Token is expired or invalid — clear it and let the user log in manually.
-    Session.clearStoredSession();
-    setMessage("Session expired. Please log in again.");
+  } catch (error) {
+    // Only the server can say a session is over. A dropped connection, a rate
+    // limit, or a server error keeps it, so a reload can try again.
+    const sessionOver =
+      error.status === 401 || (error.status === 404 && error.message === "User not found");
+    if (sessionOver) {
+      Session.clearStoredSession();
+      setMessage("Session expired. Please log in again.");
+    } else {
+      setMessage(error.message);
+    }
   } finally {
     submitBtn.disabled = false;
   }

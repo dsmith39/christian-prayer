@@ -41,6 +41,14 @@ const Session = (function () {
   }
 
   /**
+   * The only parts of a user that are ever stored. The server's user also holds
+   * every list, prayer, and note, which must not stay in the browser.
+   */
+  function storedUser(user) {
+    return user ? { _id: user._id, name: user.name, email: user.email } : null;
+  }
+
+  /**
    * Writes the full session shape to localStorage.
    * @param {{ selectedListId?: string|null, token?: string|null, user?: object|null }} partial
    */
@@ -51,7 +59,7 @@ const Session = (function () {
         "selectedListId" in partial ? partial.selectedListId : existing.selectedListId,
       auth: {
         token: "token" in partial ? partial.token : existing.auth.token,
-        user: "user" in partial ? partial.user : existing.auth.user,
+        user: storedUser("user" in partial ? partial.user : existing.auth.user),
       },
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
@@ -118,7 +126,7 @@ const Session = (function () {
         body: body === null || body === undefined ? undefined : JSON.stringify(body),
       });
     } catch (_error) {
-      throw new Error("Cannot reach backend. Check your API base URL configuration.");
+      throw new Error("Can't connect right now. Please try again.");
     }
 
     const payload = await response.json().catch(() => ({}));
@@ -133,6 +141,11 @@ const Session = (function () {
     }
 
     return payload;
+  }
+
+  // An earlier version stored the whole user. Rewrite what it left behind.
+  if (localStorage.getItem(STORAGE_KEY)) {
+    saveSession();
   }
 
   return {

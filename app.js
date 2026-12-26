@@ -180,6 +180,7 @@ function wipeScreen() {
     dom.requestCount,
     dom.accountNameText,
     dom.accountEmailText,
+    dom.authStatus,
   ].forEach((element) => {
     element.textContent = "";
   });
@@ -462,7 +463,6 @@ function applyUserData(user) {
         alertTime,
         nextAlertAt:
           alertEnabled && !answered && alertTime ? computeNextAlertAt(alertTime) : null,
-        createdAt: new Date(prayer.createdAt || Date.now()).getTime(),
       });
     });
   });
@@ -839,7 +839,8 @@ function renderPrayerPanelHeader() {
 /**
  * Rebuilds the prayer grid for the selected list.
  *
- * Sort order: active prayers (newest first) → answered prayers.
+ * Sort order: active prayers (newest first) → answered prayers. Prayers are
+ * saved in the order they were added and carry no date, so newest is last saved.
  * Each card renders the title, notes, priority tag, alert info, and
  * action buttons (Mark Answered/Active + Delete) via data attributes.
  * All user-supplied text is passed through Session.escapeHtml() before injection.
@@ -864,13 +865,10 @@ function renderPrayers() {
     return;
   }
 
-  prayers
-    .sort((a, b) => {
-      if (a.answered !== b.answered) {
-        return a.answered ? 1 : -1;
-      }
-      return b.createdAt - a.createdAt;
-    })
+  const active = prayers.filter((item) => !item.answered).reverse();
+  const answered = prayers.filter((item) => item.answered);
+
+  [...active, ...answered]
     .forEach((item, index) => {
       const card = document.createElement("article");
       card.className = "prayer-card";
@@ -1151,6 +1149,24 @@ async function createPrayer(event) {
 }
 
 /**
+ * Redrawing the grid drops keyboard focus to the page body. Puts it back on the
+ * same card's answered button, and scrolls to it only for keyboard users.
+ *
+ * @param {string}  prayerId
+ * @param {boolean} fromKeyboard
+ */
+function restoreToggleFocus(prayerId, fromKeyboard) {
+  if (document.activeElement !== document.body) {
+    return;
+  }
+
+  const button = dom.prayerGrid.querySelector(
+    `button[data-action="toggle"][data-id="${CSS.escape(prayerId)}"]`
+  );
+  button?.focus({ preventScroll: !fromKeyboard });
+}
+
+/**
  * Event delegation handler for buttons inside the prayer grid.
  * Reads data-action ("toggle" | "delete") and data-id from the clicked button.
  *
@@ -1180,6 +1196,7 @@ async function handlePrayerGridClick(event) {
       body: `This will permanently delete "${prayer.title}".`,
       confirmText: "Delete",
       danger: true,
+      focusCancel: true,
     });
     if (!confirmed) {
       return;
@@ -1209,6 +1226,11 @@ async function handlePrayerGridClick(event) {
     }
 
     render();
+
+    if (action === "toggle") {
+      // A click made with the keyboard reports no click count.
+      restoreToggleFocus(prayer.id, event.detail === 0);
+    }
   } catch (error) {
     showToast(error.message || "Could not update prayer request.");
   }
@@ -1274,10 +1296,16 @@ function triggerPrayerAlert(prayer) {
   showToast(message);
 
   if ("Notification" in window && Notification.permission === "granted") {
-    new Notification("FaithRequest Reminder", {
-      body: "You have a prayer reminder",
-      tag: `prayer-${prayer.id}`,
-    });
+    // Most phone browsers throw here, because they want a service worker. The
+    // toast has already shown, and a throw would stop the loop in processAlerts.
+    try {
+      new Notification("FaithRequest Reminder", {
+        body: "You have a prayer reminder",
+        tag: `prayer-${prayer.id}`,
+      });
+    } catch {
+      // No system notification on this browser.
+    }
   }
 }
 
