@@ -1088,6 +1088,7 @@ async function handlePrayerGridClick(event) {
       body: `This will permanently delete "${prayer.title}".`,
       confirmText: "Delete",
       danger: true,
+      focusCancel: true,
     });
     if (!confirmed) {
       return;
