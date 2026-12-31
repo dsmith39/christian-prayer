@@ -16,6 +16,13 @@
 /** Stable identifier stored on the Mongoose document. Never changes. */
 const UNCATEGORIZED_SYSTEM_KEY = "uncategorized";
 
+/**
+ * The list's _id. A fixed value, so two requests repairing the same account
+ * at once can't hand out different ids. It only has to be unique inside one
+ * user's item, and every other list id is a UUID.
+ */
+const UNCATEGORIZED_LIST_ID = "uncategorized";
+
 /** Display name shown in the UI. */
 const UNCATEGORIZED_LIST_NAME = "Uncategorized";
 
@@ -27,6 +34,7 @@ const UNCATEGORIZED_LIST_NAME = "Uncategorized";
  */
 function buildUncategorizedList() {
   return {
+    _id: UNCATEGORIZED_LIST_ID,
     name: UNCATEGORIZED_LIST_NAME,
     description: "Auto-created list for uncategorized prayer requests",
     isSystem: true,
@@ -86,6 +94,12 @@ function ensureUncategorizedList(user) {
   }
 
   // Repair fields that may be wrong on legacy documents.
+  // Without an _id the dashboard can't add to, answer or delete from the list.
+  if (!list._id) {
+    list._id = UNCATEGORIZED_LIST_ID;
+    changed = true;
+  }
+
   if (!list.isSystem) {
     list.isSystem = true;
     changed = true;
@@ -106,6 +120,7 @@ function ensureUncategorizedList(user) {
 
 module.exports = {
   UNCATEGORIZED_SYSTEM_KEY,
+  UNCATEGORIZED_LIST_ID,
   UNCATEGORIZED_LIST_NAME,
   buildUncategorizedList,
   isUncategorizedList,
