@@ -121,10 +121,24 @@ function loadState() {
 }
 
 /**
+ * True while the stored session is still the one this tab signed in with. It
+ * stops being true when the session ends here, or another tab logs out, deletes
+ * the account, or signs in.
+ */
+function sessionIsCurrent() {
+  return Boolean(state.auth.token) && Session.readStoredState().auth.token === state.auth.token;
+}
+
+/**
  * Writes the minimal session fields to localStorage.
  * Called after every mutation that changes selectedListId or auth.
+ * A tab holding an ended session writes nothing, so it can't bring it back.
  */
 function saveState() {
+  if (!sessionIsCurrent()) {
+    return;
+  }
+
   Session.saveSession({
     selectedListId: state.selectedListId,
     token: state.auth.token,
@@ -133,11 +147,11 @@ function saveState() {
 }
 
 /**
- * Clears the authenticated session from both memory and localStorage.
- * Also cancels any in-progress list-deletion timers to avoid orphaned state.
- * Called on logout and on 401 responses from the API.
+ * Takes everything belonging to the account out of memory and off the screen,
+ * without touching storage. Also cancels any in-progress list-deletion timers
+ * to avoid orphaned state.
  */
-function clearSession() {
+function wipeScreen() {
   // Clean up pending deletion timers so they don't fire after logout.
   Object.values(state.pendingListDeletes).forEach((entry) => {
     clearTimeout(entry.timeoutId);
@@ -152,7 +166,52 @@ function clearSession() {
   state.lists = [];
   state.prayers = [];
   state.selectedListId = null;
-  Session.clearStoredSession();
+
+  // Leaving a page doesn't empty it, and Back can bring it back as it was.
+  dom.listContainer.replaceChildren();
+  dom.prayerGrid.replaceChildren();
+  dom.toastRegion.replaceChildren();
+  document.querySelectorAll("dialog").forEach((dialog) => dialog.remove());
+  dom.listForm.reset();
+  dom.prayerForm.reset();
+  [
+    dom.activeListTitle,
+    dom.activeListDescription,
+    dom.requestCount,
+    dom.accountNameText,
+    dom.accountEmailText,
+  ].forEach((element) => {
+    element.textContent = "";
+  });
+}
+
+/**
+ * Ends this tab's session: wipes the screen and clears the stored token, unless
+ * what's stored now belongs to a newer sign in. Called on logout, on account
+ * deletion, and on 401 responses from the API.
+ */
+function clearSession() {
+  const current = sessionIsCurrent();
+  wipeScreen();
+  if (current) {
+    Session.clearStoredSession();
+  }
+}
+
+/** For a tab whose session ended somewhere else. Writes nothing to storage. */
+function leaveEndedSession() {
+  wipeScreen();
+  window.location.replace("login.html");
+}
+
+/** True once the token's own expiry time has passed. The server has the final say. */
+function tokenExpired(token) {
+  try {
+    const claims = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    return claims.exp * 1000 <= Date.now();
+  } catch {
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -302,28 +361,48 @@ function showToast(message, options = {}) {
 
 /**
  * Thin wrapper around Session.apiRequest that supplies the current auth
- * token and clears the session (redirecting to login) on a 401 response.
+ * token and clears the session (redirecting to login) on a 401 response, or
+ * on a 404 that says the account no longer exists.
+ *
+ * A reply that lands after this tab's session has ended is dropped: it must not
+ * draw prayers again or sign out whoever signed in since. The tab leaves and the
+ * returned promise never settles. Account deletion handles its own reply.
  *
  * @param {string} path                  - API path relative to the API base URL.
- * @param {{ method?, body? }} options
+ * @param {{ method?, body?, deletingAccount? }} options
+ *   deletingAccount - leaves "User not found" to the caller.
  * @returns {Promise<object>}            - Parsed JSON response body.
  * @throws {Error}                       - On network failure or non-2xx status.
  */
 async function apiRequest(path, options = {}) {
+  const token = state.auth.token;
+  const stale = () => !options.deletingAccount && !sessionIsCurrent();
+  const dropReply = () => {
+    leaveEndedSession();
+    return new Promise(() => {});
+  };
   let unauthorized = false;
 
   try {
-    return await Session.apiRequest(path, {
-      ...options,
-      token: state.auth.token,
-      onUnauthorized: () => {
-        unauthorized = true;
-        clearSession();
-        redirectToLogin();
-      },
-    });
+    const payload = await Session.apiRequest(path, { ...options, token });
+    return stale() ? dropReply() : payload;
   } catch (error) {
-    if (unauthorized) {
+    if (stale()) {
+      return dropReply();
+    }
+    if (error.status === 401) {
+      unauthorized = true;
+      clearSession();
+      redirectToLogin();
+    }
+    const accountGone =
+      !options.deletingAccount && error.status === 404 && error.message === "User not found";
+    if (accountGone) {
+      clearSession();
+      Session.removeStoredSession();
+      redirectToLogin();
+    }
+    if (unauthorized || accountGone) {
       throw new Error("Your session expired. Please log in again.");
     }
     throw error;
@@ -897,19 +976,73 @@ async function deleteAccount() {
   dom.deleteAccountBtn.disabled = true;
 
   try {
-    await apiRequest("/users/me", { method: "DELETE" });
+    await apiRequest("/users/me", { method: "DELETE", deletingAccount: true });
   } catch (error) {
     if (!(error.status === 404 && error.message === "User not found")) {
       dom.deleteAccountBtn.disabled = false;
+      // Disabling the button dropped keyboard focus to the page body.
+      if (document.activeElement === document.body) {
+        dom.deleteAccountBtn.focus();
+      }
       showToast("We couldn't confirm your account was deleted. Please try again.");
       return;
     }
   }
 
+  // Someone else may have signed in while the request was in flight.
+  const stored = Session.readStoredState().auth.token;
+  const newerSignIn = Boolean(stored) && stored !== state.auth.token;
   clearSession();
-  Session.removeStoredSession();
+  if (!newerSignIn) {
+    Session.removeStoredSession();
+  }
   sessionStorage.setItem("faithrequest-account-deleted", "1");
   window.location.href = "index.html";
+}
+
+/**
+ * Another tab changed the stored session. Leave without writing to storage,
+ * which belongs to that tab now. login.html shows the form when signed out and
+ * goes to the dashboard when someone has signed in.
+ *
+ * @param {StorageEvent} event - key is null when all of storage was cleared.
+ */
+function handleStorageChange(event) {
+  if (event.key !== null && event.key !== Session.STORAGE_KEY) {
+    return;
+  }
+
+  if (!sessionIsCurrent()) {
+    leaveEndedSession();
+  }
+}
+
+/**
+ * The page is being left and the browser may keep it for Back or Forward. Hide
+ * it, so it can't be painted again before handlePageShow has checked the session.
+ */
+function handlePageHide() {
+  document.documentElement.style.visibility = "hidden";
+}
+
+/**
+ * Back or Forward restored the page from memory without running init() again.
+ * Show it only if its session is still the one signed in.
+ *
+ * @param {PageTransitionEvent} event
+ */
+function handlePageShow(event) {
+  if (!event.persisted) {
+    return;
+  }
+
+  // An expired token stays stored: login.html asks the server about it.
+  if (!sessionIsCurrent() || tokenExpired(state.auth.token)) {
+    leaveEndedSession();
+    return;
+  }
+
+  document.documentElement.style.visibility = "";
 }
 
 // ---------------------------------------------------------------------------
@@ -1187,6 +1320,9 @@ async function init() {
     return;
   }
 
+  window.addEventListener("storage", handleStorageChange);
+  window.addEventListener("pagehide", handlePageHide);
+  window.addEventListener("pageshow", handlePageShow);
   dom.listForm.addEventListener("submit", createList);
   dom.prayerForm.addEventListener("submit", createPrayer);
   dom.enableNotificationsBtn.addEventListener("click", requestNotificationPermission);

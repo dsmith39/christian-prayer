@@ -160,7 +160,11 @@ if (-not $SkipBackend) {
 
 if (-not $SkipFrontend -and $frontendBucket) {
     Write-Step "Uploading frontend bundle to S3"
-    Invoke-CheckedCommand -FilePath "aws" -Arguments @("s3", "sync", "deploy/aws/out/frontend", "s3://$frontendBucket", "--delete", "--region", $awsRegion) -Description "S3 sync"
+    # no-cache: browsers keep a copy but check it is current before using it.
+    # cp sends every file each time, so all of them carry the header. sync alone skips unchanged files.
+    Invoke-CheckedCommand -FilePath "aws" -Arguments @("s3", "cp", "deploy/aws/out/frontend", "s3://$frontendBucket", "--recursive", "--cache-control", "no-cache", "--region", $awsRegion) -Description "S3 upload"
+    # Everything is current now, so this only removes files that left the bundle.
+    Invoke-CheckedCommand -FilePath "aws" -Arguments @("s3", "sync", "deploy/aws/out/frontend", "s3://$frontendBucket", "--delete", "--cache-control", "no-cache", "--region", $awsRegion) -Description "S3 sync"
 
     if ($cloudFrontDistributionId) {
         Write-Step "Invalidating CloudFront cache"
